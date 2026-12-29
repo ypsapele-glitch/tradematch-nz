@@ -1,0 +1,129 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  HOMEOWNER
+  TRADIE
+  ADMIN
+}
+
+enum TradeType {
+  PLUMBING
+  DRAINLAYING
+  GASFITTING
+  ELECTRICAL
+  CARPENTRY
+  GENERAL
+}
+
+enum Urgency {
+  EMERGENCY
+  URGENT
+  STANDARD
+  FLEXIBLE
+}
+
+enum JobStatus {
+  OPEN
+  QUOTED
+  ACCEPTED
+  COMPLETED
+  CANCELLED
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  TRIALING
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  passwordHash  String?
+  role          Role      @default(HOMEOWNER)
+  phone         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  tradieProfile TradieProfile?
+  jobsPosted    Job[]           @relation("JobPoster")
+  quotes        Quote[]
+  subscription  Subscription?
+}
+
+model TradieProfile {
+  id              String     @id @default(cuid())
+  userId          String     @unique
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  businessName    String?
+  bio             String?
+  trades          TradeType[]
+  serviceRegions  String[]   // e.g. ["Hamilton", "Cambridge", "Te Awamutu"]
+  licenceNumber   String?    // PGDB or other
+  insuranceExpiry DateTime?
+  hourlyRate      Int?       // cents or dollars
+  isVerified      Boolean    @default(false)
+  isFeatured      Boolean    @default(false)
+  rating          Float      @default(0)
+  reviewCount     Int        @default(0)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  quotes          Quote[]
+}
+
+model Job {
+  id          String    @id @default(cuid())
+  posterId    String
+  poster      User      @relation("JobPoster", fields: [posterId], references: [id])
+  title       String
+  description String
+  tradeType   TradeType
+  urgency     Urgency   @default(STANDARD)
+  suburb      String
+  region      String    @default("Waikato")
+  budgetMin   Int?
+  budgetMax   Int?
+  status      JobStatus @default(OPEN)
+  photos      String[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  quotes      Quote[]
+}
+
+model Quote {
+  id          String   @id @default(cuid())
+  jobId       String
+  job         Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  tradieId    String
+  tradie      User     @relation(fields: [tradieId], references: [id])
+  profileId   String?
+  profile     TradieProfile? @relation(fields: [profileId], references: [id])
+  amount      Int      // in cents
+  message     String?
+  status      String   @default("PENDING") // PENDING, ACCEPTED, REJECTED
+  createdAt   DateTime @default(now())
+}
+
+model Subscription {
+  id               String             @id @default(cuid())
+  userId           String             @unique
+  user             User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stripeCustomerId String?
+  stripeSubId      String?
+  status           SubscriptionStatus @default(TRIALING)
+  plan             String             @default("basic") // basic | pro
+  currentPeriodEnd DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+}
